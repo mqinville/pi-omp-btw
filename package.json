@@ -5,6 +5,10 @@
   "license": "MIT",
   "type": "module",
   "keywords": ["pi-package", "pi", "pi-extension", "oh-my-pi", "btw", "rex"],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mqinville/pi-omp-btw.git"
+  },
   "files": ["src", "README.md", "LICENSE"],
   "pi": {
     "extensions": ["./src/index.ts"]
