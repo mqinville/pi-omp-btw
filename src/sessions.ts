@@ -20,7 +20,7 @@ type LiveSession = ExtensionContext["sessionManager"];
 export const EXPORT_NOTE_TYPE = "btw-export";
 export const EXPORT_NOTE = `This is now a separate conversation, continued from a side question about the conversation above.
 The original session is still open and is handling the earlier work. Do NOT continue that work, finish its tool calls or act on its open tasks unless the user asks you to here.
-What follows are the user's side questions and their answers. Go on from those.`;
+What follows are the user's side questions and your answers. Some answers rest on file lookups that are not shown. Go on from those.`;
 
 /** Entries of a session file and, after them, of the sessions it was forked from. */
 function* lineage(live: LiveSession): Generator<{ entries: SessionEntry[]; file: string | undefined }> {

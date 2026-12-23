@@ -15,17 +15,20 @@ export function displayLine(text: string): string {
 	return displayText(text).replace(/\s+/g, " ").trim();
 }
 
+/** At most `width` columns of plain text: `truncateToWidth` puts color resets around its ellipsis. */
+const cut = (text: string, width: number): string => stripVTControlCharacters(truncateToWidth(text, width, "…"));
+
 /** One bounded line for an error, with the home folder shortened. */
 export function errorLine(error: unknown, max = 200): string {
 	const message = error instanceof Error ? error.message : String(error);
 	const home = homedir();
 	const line = displayLine(message);
-	return truncateToWidth((home.length > 1 ? line.replaceAll(home, "~") : line) || "Unknown error", max, "…");
+	return cut((home.length > 1 ? line.replaceAll(home, "~") : line) || "Unknown error", max);
 }
 
 /** A question short enough for a tab or session name. */
 export function shortQuestion(question: string, max = 48): string {
-	return truncateToWidth(displayLine(question), max, "…");
+	return cut(displayLine(question), max);
 }
 
 /** Collapse runs of more than three identical lines (oh-my-pi's dedupeEphemeralReply, without its size cap). */

@@ -52,7 +52,7 @@ export default function ompBtw(pi: ExtensionAPI) {
 	pi.on("session_before_fork", beforeSwitch);
 
 	const ask = (question: string, images: Parameters<BtwController["ask"]>[1] = []) => {
-		const taken = takeImages(question);
+		const taken = takeImages(question, images.length);
 		// Not awaited: pi waits for the handler, and the agent must not wait for the answer.
 		void controller?.ask(taken.text, [...images, ...taken.images]);
 	};

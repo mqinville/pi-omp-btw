@@ -64,8 +64,9 @@ export function panelRows(
 	if (body.length > room) {
 		const hidden = body.length - Math.max(1, room - 1);
 		const note = (text: string) => wrap(theme.fg("dim", text), inner)[0]!;
-		body = streaming
-			? [note(`↑ ${hidden} more lines`), ...body.slice(hidden)]
+		// An instruction closes the answer: never offer to send one that is out of sight.
+		body = streaming || view.inject === "pending"
+			? [note(`↑ ${hidden} more lines${streaming ? "" : " · /btw shows all"}`), ...body.slice(hidden)]
 			: [...body.slice(0, body.length - hidden), note(`↓ ${hidden} more lines · /btw shows all`)];
 	}
 	const title = `/btw ${displayLine(turn.question)}${view.copied ? " ✓ Copied" : ""}`;

@@ -7,6 +7,8 @@ import type { BtwConfig } from "../src/config.ts";
 import { BtwController, type ControllerDeps } from "../src/controller.ts";
 import type { BtwRecord, BtwTurn } from "../src/record.ts";
 
+// Keep pi's default session folder out of the real one.
+process.env.PI_CODING_AGENT_DIR = mkdtempSync(join(tmpdir(), "pi-omp-btw-agent-"));
 initTheme("dark");
 
 export const plainTheme = {

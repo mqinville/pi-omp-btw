@@ -5,7 +5,7 @@
  */
 import { rmSync } from "node:fs";
 import { basename } from "node:path";
-import type { AssistantMessage, ImageContent, SimpleStreamOptions } from "@earendil-works/pi-ai";
+import type { AssistantMessage, ImageContent, Message, SimpleStreamOptions } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { isKeyRelease, isKeyRepeat, matchesKey, type OverlayHandle, type TUI } from "@earendil-works/pi-tui";
 import type { BtwConfig } from "./config.ts";
@@ -38,7 +38,7 @@ export const BRANCH_ARGUMENT = "\u2063branch";
 const SAVE_TIMEOUT_MS = 10_000;
 const SEND_TIMEOUT_MS = 15_000;
 /** Rows kept free for the chatbox and what surrounds it. */
-const RESERVED_ROWS = 14;
+const RESERVED_ROWS = 9;
 
 export interface ControllerDeps {
 	pi: Pick<
@@ -118,6 +118,8 @@ export class BtwController {
 	private readonly writes = new Set<Promise<boolean>>();
 	private readonly failed = new Map<Request, Error>();
 	private history: { view: HistoryView; store: HistoryStore; close(): void } | undefined;
+	/** The messages behind answers that needed lookups, by turn. Saved records hold only the text. */
+	private readonly ran = new Map<string, readonly Message[]>();
 	private sending: { key: string; text: string; settle(sent: boolean): void } | undefined;
 
 	/** The main agent's reply while it streams. */
@@ -354,6 +356,7 @@ export class BtwController {
 			question: request.question,
 			images: request.images,
 			history: request.history,
+			ran: request.history?.map((_, i) => this.ran.get(turnKey(request.record, i))),
 			inject: request.inject,
 			signal: request.abort.signal,
 			onText: (delta) => {
@@ -384,9 +387,10 @@ export class BtwController {
 
 	private async answer(request: Request): Promise<void> {
 		try {
-			const { replyText, message } = await (this.deps.runTurn ?? runSideTurn)(this.turnArguments(request));
+			const { replyText, message, ran } = await (this.deps.runTurn ?? runSideTurn)(this.turnArguments(request));
 			if (!isRunning(request.record)) return;
 			request.completed = { message, replyText };
+			if (ran) this.ran.set(turnKey(request.record), ran);
 			this.update(request, { answer: replyText, status: "complete" });
 			if (request.inject && recordInject(request.record)) injects.set(turnKey(request.record), "ready");
 		} catch (error) {

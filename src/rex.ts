@@ -45,6 +45,7 @@ export async function openTab(exec: Exec, label: string, cwd: string, session: s
 	const command = [...piCommand(env), "--session", session];
 	const result = await exec(rex, tabArguments(env.REX_BLOCK, label, cwd, command, env), { timeout: 15_000 });
 	if (result.code !== 0) {
-		throw new Error(result.stderr.trim() || (result.killed ? "Rex did not answer" : `rex exited with code ${result.code}`));
+		const reason = result.stderr.trim().split("\n")[0]?.replace(/^Error: /, "");
+		throw new Error(reason || (result.killed ? "Rex did not answer" : `rex exited with code ${result.code}`));
 	}
 }

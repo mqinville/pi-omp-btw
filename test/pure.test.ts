@@ -5,7 +5,7 @@ import { splitInject, stripInjectTags } from "../src/inject.ts";
 import { takeImages } from "../src/images.ts";
 import { parseShortcut, questionPrompt, sideMessages, toolReminder } from "../src/prompt.ts";
 import { beginTurn, copyText, latestTurn, patchLatest, recordInject, turnsOf } from "../src/record.ts";
-import { collapseRepeats, displayText, errorLine } from "../src/text.ts";
+import { collapseRepeats, displayText, errorLine, shortQuestion } from "../src/text.ts";
 import { model, record, turn } from "./helpers.ts";
 
 test("? asks, a bare ? and ?? do not", () => {
@@ -75,6 +75,8 @@ test("earlier turns are replayed as dialogue after one reminder, never as a syst
 test("text is made safe to draw", () => {
 	assert.equal(displayText("a\u001b[2J\u001b]0;title\u0007b\r\nc\td\u0000\u009b"), "ab\nc   d");
 	assert.equal(errorLine(new Error(`${process.env.HOME}/x\nfailed\u001b[31m`)), "~/x failed");
+	assert.equal(shortQuestion(`Which ${"long ".repeat(20)}question?`, 20), "Which long long lon…");
+	assert.doesNotMatch(errorLine("x".repeat(500)), /[\x00-\x1f]/);
 	assert.equal(collapseRepeats("a\nx\nx\nx\nx\nb\nb"), "a\nx\n[…4×]\nb\nb");
 });
 
@@ -95,11 +97,19 @@ test("image chips that the chatbox turned into paths become images again", () =>
 	const key = Symbol.for("pi-omp-chatbox.registry.v1");
 	const path = "/tmp/a (1).png";
 	(globalThis as any)[key] = {
-		items: new Map([[1, { kind: "image", path, data: "QUJD", mimeType: "image/png" }]]),
+		items: new Map([
+			[258, { kind: "image", path, data: "QUJD", mimeType: "image/png" }],
+			[3, { kind: "paste", n: 2, text: "long\ntext", wrapped: true }],
+		]),
 	};
 	try {
 		assert.deepEqual(takeImages(`what is ${path} and ${path}? not /tmp/b.png`), {
 			text: "what is [Image #1] and [Image #1]? not /tmp/b.png",
+			images: [{ type: "image", data: "QUJD", mimeType: "image/png" }],
+		});
+		const chips = "\u{F03E}\u2800\u2801\u2802 and \u{F15C}\u2800\u2800\u2803 and \u{F03E}\u2800\u2800\u2809";
+		assert.deepEqual(takeImages(chips, 1), {
+			text: '[Image #2] and <attachment id="2">\nlong\ntext\n</attachment> and \u{F03E}\u2800\u2800\u2809',
 			images: [{ type: "image", data: "QUJD", mimeType: "image/png" }],
 		});
 	} finally {

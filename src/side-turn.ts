@@ -34,6 +34,8 @@ export interface SideTurnArgs {
 	question: string;
 	images?: readonly ImageContent[] | undefined;
 	history?: readonly BtwTurn[] | undefined;
+	/** The messages behind earlier turns that looked something up in this pi run. */
+	ran?: readonly (readonly Message[] | undefined)[] | undefined;
 	inject: boolean;
 	signal: AbortSignal;
 	onText(delta: string): void;
@@ -98,7 +100,7 @@ export function sideContext(args: SideTurnArgs): { messages: Message[]; tools: L
 	const declared = new Set(getCurrentTools(args.main).map((tool) => tool.name));
 	const missing = takesNewTools(args.model) ? LOOKUP_NAMES.filter((name) => !declared.has(name)) : [];
 	const tools = LOOKUP_NAMES.filter((name) => declared.has(name) || missing.includes(name));
-	const side = sideMessages({ ...args, history: args.history ?? [], images: args.images ?? [], tools });
+	const side = sideMessages({ ...args, history: args.history ?? [], ran: args.ran ?? [], images: args.images ?? [], tools });
 	if (missing.length > 0) {
 		const toolsAdded = missing.map((name) => {
 			const { description, parameters } = LOOKUPS[name](args.cwd);
@@ -109,9 +111,17 @@ export function sideContext(args: SideTurnArgs): { messages: Message[]; tools: L
 	return { messages: [...args.main, ...side], tools };
 }
 
+export interface SideTurnResult {
+	replyText: string;
+	message: AssistantMessage;
+	/** Everything the model wrote and looked up, for follow-ups; undefined when it looked nothing up. */
+	ran: Message[] | undefined;
+}
+
 /** Rejects on failure or cancel; the text streamed until then has gone to `onText`. */
-export async function runSideTurn(args: SideTurnArgs): Promise<{ replyText: string; message: AssistantMessage }> {
+export async function runSideTurn(args: SideTurnArgs): Promise<SideTurnResult> {
 	const { messages, tools } = sideContext(args);
+	const start = messages.length;
 	let text = "";
 	let emitted = 0;
 	const emit = () => {
@@ -143,7 +153,9 @@ export async function runSideTurn(args: SideTurnArgs): Promise<{ replyText: stri
 		// A reply cut off by the token limit may carry truncated arguments: never run those.
 		const runnable = reply.stopReason === "toolUse" || reply.stopReason === "stop";
 		if (calls.length === 0 || !runnable || tools.length === 0) {
-			return { replyText: collapseRepeats(text.trim()), message: reply };
+			const message = { ...reply, content: reply.content.filter((part) => part.type !== "toolCall") };
+			const ran = messages.length > start ? [...messages.slice(start), message] : undefined;
+			return { replyText: collapseRepeats(text.trim()), message, ran };
 		}
 		messages.push(reply, ...(await Promise.all(calls.map((call) => lookUp(call, args, tools)))));
 	}

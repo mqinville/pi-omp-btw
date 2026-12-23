@@ -5,7 +5,7 @@ import { test } from "node:test";
 import type { AssistantMessage, Message, Model, ToolCall } from "@earendil-works/pi-ai";
 import { runSideTurn, sideContext, type SideTurnArgs, takesNewTools } from "../src/side-turn.ts";
 import { type AgentMessages, mainMessages } from "../src/snapshot.ts";
-import { model, reply, streamOf, tempDir, user } from "./helpers.ts";
+import { model, reply, streamOf, tempDir, turn, user } from "./helpers.ts";
 
 const tool = (name: string) => ({ name, description: name, parameters: { type: "object", properties: {} } });
 const system = (...names: string[]) =>
@@ -64,6 +64,13 @@ test("looks a fact up with read, and refuses every other tool", async () => {
 	assert.match((results[2]!.content[0] as any).text, /bash does not run/);
 	assert.deepEqual(results.map((it) => it.isError), [false, true, true, true]);
 	assert.equal(readFileSync(join(cwd, "a.txt"), "utf8"), "the port is 4123\n");
+	// A follow-up replays the lookups, so the model stands by its answer.
+	const { ran } = await it.result;
+	assert.deepEqual(ran!.map((message) => message.role), ["assistant", "toolResult", "toolResult", "toolResult", "toolResult", "assistant"]);
+	const next = run([system("read")], [reply("8246")], { history: [turn("What?", "4123."), turn("Sure?", "Yes")], ran: [ran, undefined] });
+	assert.equal((await next.result).ran, undefined);
+	assert.deepEqual(next.requests[0]!.slice(2, 8), ran);
+	assert.equal((next.requests[0]!.at(-2)!.content as any)[0].text, "Yes");
 	// The first request stays a prefix of the second.
 	assert.deepEqual(it.requests[1]!.slice(0, it.requests[0]!.length), it.requests[0]);
 });

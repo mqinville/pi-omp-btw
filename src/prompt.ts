@@ -27,8 +27,12 @@ ${question}
 </btw>`;
 }
 
-/** Which tools run this turn. */
-export function toolReminder(tools: readonly string[]): string {
+/**
+ * Which tools run this turn. The first rule is not oh-my-pi's: a request the main agent is still working on can
+ * come right before the question, and models then went on with that request too. Nor is the one for follow-ups:
+ * saved answers lack the lookups behind them, and models took them back as made up.
+ */
+export function toolReminder(tools: readonly string[], followUp = false): string {
 	const rules =
 		tools.length === 0
 			? `Tool catalog attached only to keep prompt cache warm; tools NOT available this turn.
@@ -37,7 +41,8 @@ Do NOT emit tool calls; reply plain text only. Tool calls discarded without exec
 Use them only when the conversation context cannot answer, then reply plain text.`;
 	return `<system-reminder>
 Ephemeral side-channel turn; reuses current conversation context.
-${rules}
+Requests before this reminder belong to the main agent, which is handling them; NEVER answer or continue them here. Answer ONLY the <btw> question.
+${followUp ? "Your earlier <btw> answers may rest on lookups that are not shown; NEVER retract them for that reason.\n" : ""}${rules}
 </system-reminder>`;
 }
 
@@ -45,6 +50,8 @@ export interface SidePrompt {
 	question: string;
 	images?: readonly ImageContent[];
 	history?: readonly BtwTurn[];
+	/** By position in `history`: the messages a turn's answer came from, where its lookups are still known. */
+	ran?: readonly (readonly Message[] | undefined)[];
 	inject: boolean;
 	tools: readonly string[];
 	model: Pick<Model<Api>, "api" | "provider" | "id">;
@@ -59,7 +66,7 @@ export interface SidePrompt {
  */
 export function sideMessages(prompt: SidePrompt): Message[] {
 	const messages: Message[] = [];
-	let lead = `${toolReminder(prompt.tools)}\n\n`;
+	let lead = `${toolReminder(prompt.tools, !!prompt.history?.length)}\n\n`;
 	const ask = (question: string, images: readonly ImageContent[] | undefined, timestamp: number) => {
 		messages.push({
 			role: "user",
@@ -68,9 +75,11 @@ export function sideMessages(prompt: SidePrompt): Message[] {
 		});
 		lead = "";
 	};
-	for (const turn of prompt.history ?? []) {
+	for (const [i, turn] of (prompt.history ?? []).entries()) {
 		ask(turn.question, turn.images, turn.createdAt);
-		if (turn.answer.trim()) messages.push(answerMessage(turn.answer, prompt.model, turn.updatedAt));
+		const ran = prompt.ran?.[i];
+		if (ran) messages.push(...ran);
+		else if (turn.answer.trim()) messages.push(answerMessage(turn.answer, prompt.model, turn.updatedAt));
 	}
 	ask(prompt.question, prompt.images, prompt.now ?? Date.now());
 	return messages;

@@ -70,6 +70,8 @@ test("a long answer shows its end while it streams, then its beginning", () => {
 	assert.doesNotMatch(streaming, /Row 1\./);
 	const done = text(panel(view({ turn: turn("q", answer) })));
 	assert.match(done, /Row 1\.[\s\S]*↓ \d+ more lines · \/btw shows all/);
+	const drafted = text(panel(view({ turn: turn("q", `${answer}\n<inject>Use tabs</inject>`), inject: "pending" })));
+	assert.match(drafted, /↑ \d+ more lines · \/btw shows all[\s\S]*Use tabs[\s\S]*Send as steer/);
 });
 
 test("an instruction shows apart from the prose, and as plain text when it cannot be sent", () => {
